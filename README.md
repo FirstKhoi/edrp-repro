@@ -77,3 +77,4 @@ Metric (EDRP Sec. 3.1): AccLast = mean_i a_{T,i}; AccAvg = mean_t mean_{i≤t} a
 5 seed (1993–1997) trên Colab A100, chạy bằng [`notebooks/edrp_baseline.ipynb`](notebooks/edrp_baseline.ipynb).
 - `results/`: MedMNIST-Sub, PBC (BloodMNIST thay thế), Skin8 đầy đủ — `summary.md`, `all_runs.csv`, `paired_*.md`, log, và JSON/confusion/spectra theo seed.
 - `results/skin8_small/`: Skin8 subset 3.558 / 702 ảnh (`scripts/make_skin8_subset.py`, `--test_ratio 0.165`).
+- [`results/README.md`](results/README.md): so sánh nhanh với số trong bài (Table 1, 3, 4, 5, Fig. 4), bằng tiếng Anh.
