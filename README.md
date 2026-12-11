@@ -74,7 +74,25 @@ Metric (EDRP Sec. 3.1): AccLast = mean_i a_{T,i}; AccAvg = mean_t mean_{i≤t} a
 | storage | trạng thái lưu lâu dài, float32, MiB | — | so với Table 5 |
 
 ## 6. Kết quả đã chạy
-5 seed (1993–1997) trên Colab A100, chạy bằng [`notebooks/edrp_baseline.ipynb`](notebooks/edrp_baseline.ipynb).
+5 seed (1993–1997) trên Colab A100, chạy bằng [`notebooks/edrp_baseline.ipynb`](notebooks/edrp_baseline.ipynb). Kết quả này ứng với code ở commit `886f763`; mục 7 đổi thứ tự lớp và head lúc train adapter, nên code mới không cho lại đúng các số này.
 - `results/`: MedMNIST-Sub, PBC (BloodMNIST thay thế), Skin8 đầy đủ — `summary.md`, `all_runs.csv`, `paired_*.md`, log, và JSON/confusion/spectra theo seed.
 - `results/skin8_small/`: Skin8 subset 3.558 / 702 ảnh (`scripts/make_skin8_subset.py`, `--test_ratio 0.165`).
 - [`results/README.md`](results/README.md): so sánh nhanh với số trong bài (Table 1, 3, 4, 5, Fig. 4), bằng tiếng Anh.
+
+## 7. Chạy theo giao thức tác giả
+Tác giả cho biết thêm qua email (12/2026): code dựng trên [PILOT](https://github.com/LAMDA-CL/LAMDA-PILOT), Skin8 chia theo index list của [ACL](https://github.com/GiantJun/CL_Pytorch), K = 250 cho Skin8 và 550–650 cho MedMNIST-Sub, seed 1995–1999, buffer 80 %. Chạy bằng [`notebooks/edrp_author_protocol.ipynb`](notebooks/edrp_author_protocol.ipynb), kết quả ghi vào `results_author/`.
+
+| mục | trước | giờ | căn cứ |
+|---|---|---|---|
+| Skin8 | ISIC 2019 đầy đủ hoặc tập con tự lấy | index list của ACL, 3.555 / 705 ảnh (`scripts/make_skin8_acl.py`) | tác giả |
+| K | 200 | `--K 250` (Skin8), `--K 600` (MedMNIST-Sub) | tác giả |
+| seed | 1993–1997 | 1995–1999 | tác giả |
+| thứ tự lớp | `default_rng(seed).permutation` | `RandomState(seed).permutation`, như PILOT | code PILOT |
+| head lúc train adapter | linear | cosine có σ học được, như `CosineLinear` của PILOT | code PILOT |
+| RanPAC trong bài | `ranpac` (tích vô hướng) | `ranpac_cos`: PILOT chấm điểm RanPAC bằng `CosineLinear` | code PILOT |
+| tiền xử lý ảnh | chuẩn hoá theo backbone, crop + lật khi train adapter | `--preprocess crcl`: Resize 224 + ToTensor, không chuẩn hoá, chỉ lật khi train adapter | **đoán** từ PILOT/CRCL |
+| MedMNIST-Sub | ảnh 224 px, test đầy đủ | `--medmnist_size 28`, `--max_test_per_class 300` | **đoán** từ ACL |
+| độ đo | AccLast/AccAvg theo task (công thức trong bài) | giữ nguyên, thêm cột top-1 tính theo ảnh như PILOT in ra | code PILOT |
+
+PBC vẫn dùng BloodMNIST thay thế vì danh sách chia PBC của tác giả không công khai.
+

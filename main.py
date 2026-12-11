@@ -58,7 +58,8 @@ def method_config(name, args):
 def feature_cache_path(args, seed):
     """Đường dẫn file cache. Đổi format tên này thì cache cũ sẽ không được dùng lại."""
     tag = (f"{args.dataset}_{args.backbone.replace('/', '-')}_pt{int(not args.no_pretrained)}_fsa{args.fsa_epochs}"
-           f"_b{args.adapter_dim}_s{seed}_mm{args.medmnist_size}_mpc{args.max_train_per_class}_tr{args.test_ratio}")
+           f"_b{args.adapter_dim}_s{seed}_mm{args.medmnist_size}_mpc{args.max_train_per_class}_tr{args.test_ratio}"
+           f"_v2_pp{args.preprocess}_mtc{args.max_test_per_class}")   # v2: thứ tự lớp kiểu PILOT + head cosine
     return os.path.join(args.cache_dir, tag + ".pt")
 
 
@@ -81,6 +82,8 @@ def compute_features(args, seed, device):
     order, raw_to_new, tasks = class_order_and_tasks(preset["n_classes"], preset["n_tasks"], seed)
     train_set, test_set = build_dataset(args.dataset, args, seed)
     train_idx = subsample_per_class(train_set.labels, args.max_train_per_class, seed)
+    test_idx = subsample_per_class(test_set.labels, args.max_test_per_class, seed)
+    print(f"[seed {seed}] class order (raw labels) {order.tolist()} = {[train_set.classes[o] for o in order]}")
     # Đổi nhãn gốc sang nhãn mới theo thứ tự lớp đã xáo (lớp đầu của task 1 thành 0, ...).
     train_labels = raw_to_new[train_set.labels]
     test_labels = raw_to_new[test_set.labels]
@@ -93,16 +96,17 @@ def compute_features(args, seed, device):
     t0 = time.time()
     if use_adapter:
         task1_idx = train_idx[np.isin(train_labels[train_idx], tasks[0])]
-        task1_data = TorchView(train_set, task1_idx, train_labels, make_transforms(mean, std, train_aug=True))
+        task1_data = TorchView(train_set, task1_idx, train_labels,
+                               make_transforms(mean, std, train_aug=True, preprocess=args.preprocess))
         task1_loader = DataLoader(task1_data, batch_size=args.fsa_bs, shuffle=True,
                                   drop_last=len(task1_idx) > args.fsa_bs, **loader_kwargs)
         print(f"[FSA] task-1 samples {len(task1_idx)}, classes {tasks[0]}")
         first_session_adapt(model, task1_loader, len(tasks[0]), args.fsa_epochs, args.fsa_lr, args.fsa_wd,
                             0.9, device, amp=amp)
 
-    eval_transform = make_transforms(mean, std, train_aug=False)
+    eval_transform = make_transforms(mean, std, train_aug=False, preprocess=args.preprocess)
     train_data = TorchView(train_set, train_idx, train_labels, eval_transform)
-    test_data = TorchView(test_set, np.arange(len(test_set)), test_labels, eval_transform)
+    test_data = TorchView(test_set, test_idx, test_labels, eval_transform)
     z_train, y_train = extract_features(model, DataLoader(train_data, batch_size=args.feat_bs, **loader_kwargs),
                                         device, amp)
     z_test, y_test = extract_features(model, DataLoader(test_data, batch_size=args.feat_bs, **loader_kwargs),
@@ -126,6 +130,7 @@ def run_method(name, features, args, seed, device, out_dir):
                       chunk=args.chunk, **cfg)
 
     acc = np.full((n_tasks, n_tasks), np.nan)   # acc[t, i] = độ chính xác trên task i sau khi học task t
+    top1 = []   # như PILOT: độ chính xác trên mọi ảnh test của các lớp đã học (tính theo ảnh, không theo task)
     t0 = time.time()
     for t, task_classes in enumerate(tasks):
         in_task = torch.isin(y_train, torch.tensor(task_classes))
@@ -134,9 +139,11 @@ def run_method(name, features, args, seed, device, out_dir):
         seen = torch.isin(y_test, torch.tensor(sum(tasks[:t + 1], [])))
         pred = clf.predict(z_test[seen])
         acc[t] = task_accuracies(pred.numpy(), y_test[seen].numpy(), tasks, t)
+        top1.append(float((pred == y_test[seen]).float().mean()) * 100)
         print(f"  [{name}] task {t+1}/{n_tasks} lam={lam:.0e} acc_row={np.round(acc[t, :t+1], 2).tolist()}")
 
     result = dict(method=name, seed=seed, dataset=args.dataset, cfg=cfg, M=args.M, **summarize(acc),
+                  AccLast_top1=top1[-1], AccAvg_top1=float(np.mean(top1)), preprocess=args.preprocess,
                   acc_matrix=acc.tolist(), lambdas=clf.lambdas, storage_mib=clf.storage_mib(),
                   train_time_s=time.time() - t0, n_train=int(len(z_train)), n_test=int(len(z_test)))
     cm = confusion(clf.predict(z_test).numpy(), y_test.numpy(), n_classes)
@@ -218,6 +225,9 @@ def parse_args():
     p.add_argument("--medmnist_root", default="./data/medmnist")
     p.add_argument("--medmnist_size", type=int, default=224, choices=[28, 64, 128, 224])
     p.add_argument("--max_train_per_class", type=int, default=0)
+    p.add_argument("--max_test_per_class", type=int, default=0, help="0 = keep all test images")
+    p.add_argument("--preprocess", default="timm", choices=["timm", "crcl"],
+                   help="crcl = Resize+ToTensor, no normalisation, flip-only FSA aug (PILOT/CRCL guess)")
     p.add_argument("--test_ratio", type=float, default=0.2)
     p.add_argument("--fake_per_class", type=int, default=24)
     p.add_argument("--cache_dir", default="./cache")

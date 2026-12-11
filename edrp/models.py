@@ -8,6 +8,7 @@ EDRP Sec. 3.1 dùng cùng cách này.
 import math
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 import timm
 from tqdm import tqdm
 
@@ -72,10 +73,13 @@ def _autocast(device, amp):
 
 
 def first_session_adapt(model, loader, n_cls, epochs, lr, wd, momentum, device, amp=True):
-    """Train adapter trên task 1 với một head phân loại tạm, rồi đóng băng toàn bộ mô hình."""
+    """Train adapter trên task 1 với một head phân loại tạm, rồi đóng băng toàn bộ mô hình.
+
+    Head là cosine có hệ số sigma học được, như CosineLinear của RanPAC/PILOT."""
     model.to(device).train()
-    head = nn.Linear(model.num_features, n_cls).to(device)
-    params = [p for p in model.parameters() if p.requires_grad] + list(head.parameters())
+    head = nn.Linear(model.num_features, n_cls, bias=False).to(device)
+    sigma = nn.Parameter(torch.ones(1, device=device))
+    params = [p for p in model.parameters() if p.requires_grad] + [head.weight, sigma]
     optimizer = torch.optim.SGD(params, lr=lr, momentum=momentum, weight_decay=wd)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=0.0)
     loss_fn = nn.CrossEntropyLoss()
@@ -84,7 +88,7 @@ def first_session_adapt(model, loader, n_cls, epochs, lr, wd, momentum, device, 
         for x, y in tqdm(loader, desc=f"FSA ep{epoch+1}/{epochs}", leave=False):
             x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
             with _autocast(device, amp):
-                logits = head(model(x))
+                logits = sigma * F.linear(F.normalize(model(x), dim=1), F.normalize(head.weight, dim=1))
                 loss = loss_fn(logits.float(), y)
             optimizer.zero_grad(set_to_none=True)
             loss.backward()

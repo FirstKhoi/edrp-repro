@@ -21,6 +21,7 @@ def load_runs(out_dir):
             r = json.load(f)
         rows.append(dict(dataset=r["dataset"], method=r["method"], seed=r["seed"],
                          AccLast=r["AccLast"], AccAvg=r["AccAvg"], BWT=r["BWT"],
+                         AccLast_top1=r.get("AccLast_top1", np.nan), AccAvg_top1=r.get("AccAvg_top1", np.nan),
                          storage_MiB=r["storage_mib"]["total"], K=r["cfg"].get("K"),
                          energy_all=r.get("energy_PiK_dmu_all_pairs_mean")))
     if not rows:
@@ -35,17 +36,19 @@ def write_summary(runs, out_dir):
         n_seeds=("seed", "count"),
         AccLast_mean=("AccLast", "mean"), AccLast_std=("AccLast", "std"),
         AccAvg_mean=("AccAvg", "mean"), AccAvg_std=("AccAvg", "std"),
-        BWT_mean=("BWT", "mean"), storage_MiB=("storage_MiB", "mean")).reset_index()
+        BWT_mean=("BWT", "mean"), storage_MiB=("storage_MiB", "mean"),
+        top1Last_mean=("AccLast_top1", "mean"), top1Avg_mean=("AccAvg_top1", "mean")).reset_index()
     summary.to_csv(os.path.join(out_dir, "summary.csv"), index=False)
 
-    lines = ["| dataset | method | seeds | AccLast (%) | AccAvg (%) | BWT | storage (MiB) |",
-             "|---|---|---|---|---|---|---|"]
+    # top-1 Last/Avg: độ chính xác tính theo ảnh như PILOT in ra (bài định nghĩa Acc theo task)
+    lines = ["| dataset | method | seeds | AccLast (%) | AccAvg (%) | BWT | storage (MiB) | top-1 Last | top-1 Avg |",
+             "|---|---|---|---|---|---|---|---|---|"]
     for _, r in summary.iterrows():
         # Chỉ có 1 seed thì std là NaN, ghi thành 0.00.
         lines.append(f"| {r.dataset} | {r.method} | {r.n_seeds} | "
                      f"{r.AccLast_mean:.2f} ± {np.nan_to_num(r.AccLast_std):.2f} | "
                      f"{r.AccAvg_mean:.2f} ± {np.nan_to_num(r.AccAvg_std):.2f} | "
-                     f"{r.BWT_mean:.2f} | {r.storage_MiB:.1f} |")
+                     f"{r.BWT_mean:.2f} | {r.storage_MiB:.1f} | {r.top1Last_mean:.2f} | {r.top1Avg_mean:.2f} |")
     text = "\n".join(lines) + "\n"
     with open(os.path.join(out_dir, "summary.md"), "w") as f:
         f.write(text)

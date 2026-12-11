@@ -180,14 +180,17 @@ def subsample_per_class(labels, max_per_class, seed):
 
 
 def class_order_and_tasks(n_classes, n_tasks, seed):
-    """Xáo thứ tự lớp theo seed rồi chia đều thành các task (GIẢ ĐỊNH: bài không nói thứ tự lớp).
+    """Xáo thứ tự lớp theo seed rồi chia đều thành các task.
+
+    Cách xáo giống PILOT (code tác giả dùng): np.random.seed(seed); np.random.permutation(n),
+    nên với cùng seed và cùng cách đánh số nhãn gốc, thứ tự lớp trùng với của tác giả.
 
     Trả về:
       order      : order[k] = nhãn gốc của lớp đứng thứ k sau khi xáo
       raw_to_new : raw_to_new[nhãn gốc] = nhãn mới (0, 1, 2, ... theo thứ tự đã xáo)
       tasks      : danh sách nhãn mới của từng task, vd. [[0, 1], [2, 3], ...]
     """
-    order = np.random.default_rng(seed).permutation(n_classes)
+    order = np.random.RandomState(seed).permutation(n_classes)
     raw_to_new = np.empty(n_classes, np.int64)
     raw_to_new[order] = np.arange(n_classes)
     tasks = [t.tolist() for t in np.array_split(np.arange(n_classes), n_tasks)]
@@ -211,8 +214,16 @@ class TorchView(Dataset):
         return self.transform(self.base.get_pil(i)), int(self.new_labels[i])
 
 
-def make_transforms(mean, std, img_size=224, train_aug=False):
-    """Resize + chuẩn hoá theo mean/std của backbone; train_aug=True thêm crop và lật ngẫu nhiên."""
+def make_transforms(mean, std, img_size=224, train_aug=False, preprocess="timm"):
+    """Biến đổi ảnh. train_aug=True dùng cho bước train adapter.
+
+    preprocess="timm": resize + chuẩn hoá theo mean/std của backbone; train thêm crop và lật ngẫu nhiên.
+    preprocess="crcl": như PILOT/CRCL (code tác giả dựa vào): chỉ Resize((224, 224)) + ToTensor, KHÔNG
+      chuẩn hoá; train chỉ thêm lật ngang (train_trsf của Skin8 trong ACL/CRCL). GIẢ ĐỊNH, chờ code tác giả.
+    """
+    if preprocess == "crcl":
+        flip = [T.RandomHorizontalFlip()] if train_aug else []
+        return T.Compose(flip + [T.Resize((img_size, img_size)), T.ToTensor()])
     normalize = [T.ToTensor(), T.Normalize(mean, std)]
     if train_aug:
         # GIẢ ĐỊNH: augmentation nhẹ cho bước train adapter (cả hai bài đều không nói)
