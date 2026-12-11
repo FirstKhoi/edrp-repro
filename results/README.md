@@ -8,6 +8,13 @@ and 5. Our numbers are the mean ± sample std (ddof = 1) over 5 seeds (1993–19
 
 All accuracies are in %, all differences in percentage points.
 
+> **Correction (Dec 2026): which run is the paper's RanPAC.** The authors built EDRP on
+> [PILOT](https://github.com/LAMDA-CL/LAMDA-PILOT), whose RanPAC scores with a cosine classifier
+> (`CosineLinear`). The paper's RanPAC row therefore corresponds to our `ranpac_cos`, not to `ranpac`
+> (dot product). Read the EDRP − RanPAC gap from the `ranpac_cos` row in §3: −1.19 on full Skin8 and
+> −1.90 on the subset, not +8.67 / +9.00 as in §2. Runs under the authors' protocol (ACL Skin8 split,
+> K = 250 / 600, seeds 1995–1999) go to `results_author/`; see §7 of the [top-level README](../README.md).
+
 ## TL;DR
 
 - **Skin8:** EDRP beats RanPAC on every seed, by more than the paper reports (+8.67 / +9.00 AccLast vs +3.17).
